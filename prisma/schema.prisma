@@ -1,0 +1,198 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model MessageReaction {
+  id        Int      @id @default(autoincrement())
+  messageId Int
+  userId    Int
+  emoji     String
+  reactedAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([messageId, userId])
+}
+
+model UserBlock {
+  id        Int      @id @default(autoincrement())
+  blockerId Int
+  blockedId Int
+  createdAt DateTime @default(now())
+  blocked   User     @relation("UserBlocked", fields: [blockedId], references: [id])
+  blocker   User     @relation("UserBlocking", fields: [blockerId], references: [id])
+
+  @@unique([blockerId, blockedId])
+}
+
+model User {
+  id               Int               @id @default(autoincrement())
+  fullName         String
+  email            String            @unique
+  phone            String            @unique
+  password         String
+  createdAt        DateTime          @default(now())
+  avatarUrl        String?
+  bio              String?
+  isOnline         Boolean           @default(false)
+  lastSeen         DateTime?
+  ArchivedChat     ArchivedChat[]
+  chatMemberships  ChatMember[]      @relation("ChatMemberships")
+  deletions        DeletedMessage[]  @relation("UserDeletedMessages")
+  sentRequests     FriendRequest[]   @relation("SentRequests")
+  receivedRequests FriendRequest[]   @relation("ReceivedRequests")
+  friendOf         Friendship[]      @relation("FriendOf")
+  friendships      Friendship[]      @relation("UserFriendships")
+  messages         Message[]         @relation("UserMessages")
+  reactions        MessageReaction[]
+  messageReads     MessageRead[]
+  StarredMessage   StarredMessage[]
+  blocksReceived   UserBlock[]       @relation("UserBlocked")
+  blocksMade       UserBlock[]       @relation("UserBlocking")
+  reportsMade      ReportUser[]      @relation("ReportsMade")
+  reportsReceived  ReportUser[]      @relation("ReportsReceived")
+}
+
+model FriendRequest {
+  id        Int           @id @default(autoincrement())
+  fromId    Int
+  toId      Int
+  status    RequestStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+  from      User          @relation("SentRequests", fields: [fromId], references: [id])
+  to        User          @relation("ReceivedRequests", fields: [toId], references: [id])
+}
+
+model Friendship {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  friendId  Int
+  createdAt DateTime @default(now())
+  friend    User     @relation("FriendOf", fields: [friendId], references: [id])
+  user      User     @relation("UserFriendships", fields: [userId], references: [id])
+}
+
+model Chat {
+  id            Int            @id @default(autoincrement())
+  name          String?
+  isGroup       Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  lastMessageAt DateTime       @default(now())
+  ArchivedChat  ArchivedChat[]
+  members       ChatMember[]   @relation("ChatMemberships")
+  messages      Message[]
+}
+
+model ChatMember {
+  id       Int      @id @default(autoincrement())
+  userId   Int
+  chatId   Int
+  role     ChatRole @default(MEMBER)
+  lastSeen DateTime @default(now())
+  chat     Chat     @relation("ChatMemberships", fields: [chatId], references: [id])
+  user     User     @relation("ChatMemberships", fields: [userId], references: [id])
+}
+
+model Message {
+  id             Int               @id @default(autoincrement())
+  chatId         Int
+  senderId       Int
+  content        String?
+  fileUrl        String?
+  createdAt      DateTime          @default(now())
+  replyToId      Int?
+  status         MessageStatus     @default(SENT)
+  updatedAt      DateTime          @updatedAt
+  deletedBy      DeletedMessage[]  @relation("MessageDeletedMessages")
+  chat           Chat              @relation(fields: [chatId], references: [id])
+  replyTo        Message?          @relation("MessageReplies", fields: [replyToId], references: [id])
+  replies        Message[]         @relation("MessageReplies")
+  sender         User              @relation("UserMessages", fields: [senderId], references: [id])
+  reactions      MessageReaction[]
+  seenBy         MessageRead[]
+  StarredMessage StarredMessage[]
+}
+
+model MessageRead {
+  id        Int      @id @default(autoincrement())
+  messageId Int
+  userId    Int
+  seenAt    DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+}
+
+model DeletedMessage {
+  id        Int      @id @default(autoincrement())
+  messageId Int
+  userId    Int
+  deletedAt DateTime @default(now())
+  message   Message  @relation("MessageDeletedMessages", fields: [messageId], references: [id], onDelete: Cascade)
+  user      User     @relation("UserDeletedMessages", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, userId])
+}
+
+model StarredMessage {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  messageId Int
+  starredAt DateTime @default(now())
+  message   Message  @relation(fields: [messageId], references: [id])
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, messageId])
+}
+
+model ArchivedChat {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  chatId     Int
+  archivedAt DateTime @default(now())
+  chat       Chat     @relation(fields: [chatId], references: [id])
+  user       User     @relation(fields: [userId], references: [id])
+
+  @@unique([userId, chatId])
+}
+
+model ReportUser {
+  id          Int      @id @default(autoincrement())
+  reporterId  Int
+  reportedId  Int
+  reason      String
+  description String? // optional extra info
+  status      String   @default("PENDING") // PENDING, REVIEWED, RESOLVED
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  reporter User @relation("ReportsMade", fields: [reporterId], references: [id])
+  reported User @relation("ReportsReceived", fields: [reportedId], references: [id])
+
+  @@unique([reporterId, reportedId])
+  @@index([reporterId])
+  @@index([reportedId])
+  @@index([status])
+}
+
+enum MessageStatus {
+  SENT
+  DELIVERED
+  READ
+}
+
+enum RequestStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum ChatRole {
+  MEMBER
+  ADMIN
+  OWNER
+}
